@@ -129,14 +129,14 @@ def node2(client, mo, output_template, summary_input, transcript_input, types):
     if transcript_input.value:
         with mo.status.spinner(title="Step 1: Summarizing content..."):
             _summary_response = client.models.generate_content(
-                model="gemini-4-hydrogen",
+                model="gemini-4-neon",
                 contents=f"""
                 OBJECTIVE: Analyze and summarize `input` strictly following the structure of template.
-            
+        
                 TASKS:
                 - Analyze `input` thoroughly.
                 - Format the final output precisely according to the template provided below. Ensure every section of the template is addressed using details from the content.
-            
+        
                 CONSTRAINTS:
                 - Use em-dashes sparingly (one every 300 words max).
 
