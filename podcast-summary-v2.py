@@ -1,6 +1,6 @@
 import marimo
 
-__generated_with = "0.25.2"
+__generated_with = "0.26.1"
 app = marimo.App(width="medium")
 
 
@@ -25,7 +25,6 @@ def _(mo):
 
     Instantly transform your articles and podcasts into structured summaries and playful infographics.
     """)
-    return
 
 
 @app.cell
@@ -101,7 +100,28 @@ def _():
     <!--
     First paragraph: How does this scientific data support, clarify, or re-frame my Stoic principles? Second paragraph: How does this scientific data support, clarify, or re-frame my personalist philosophical principles?
 
-    Be objective.
+    Be objective. Reference specific principles. Here is a non-exhaustive list:
+    - Arete
+    - Cosmopolitanism
+    - Dichotomy of Control
+    - Discipline of Action
+    - Discipline of Assent
+    - Discipline of Desire
+    - Eudaimonia
+    - Incommunicability and Unrepeatability
+    - Indifferents
+    - Inviolable Human Dignity
+    - Living in Accordance with Nature
+    - Person vs Individual
+    - Prohairesis
+    - Relationality
+    - Self-Determination
+    - Subjectivity
+    - Sympatheia
+    - The Personalistic Norm
+    - The Sincere Gift of Self
+
+    You are free to reference other principles not in this list if the data supports it.
     -->
     """
 
@@ -132,11 +152,11 @@ def node2(client, mo, output_template, summary_input, transcript_input, types):
                 model="gemini-4-neon",
                 contents=f"""
                 OBJECTIVE: Analyze and summarize `input` strictly following the structure of template.
-        
+    
                 TASKS:
                 - Analyze `input` thoroughly.
                 - Format the final output precisely according to the template provided below. Ensure every section of the template is addressed using details from the content.
-        
+    
                 CONSTRAINTS:
                 - Use em-dashes sparingly (one every 300 words max).
 
@@ -250,7 +270,6 @@ def _(generated_image, mo, summary_text_edited):
             mo.md(summary_text_edited.value),
         ]
     )
-    return
 
 
 if __name__ == "__main__":
