@@ -7,6 +7,9 @@ app = marimo.App(width="medium")
 @app.cell
 def _():
     import io
+    import json
+    from pathlib import Path
+    from urllib.parse import urlsplit
 
     import marimo as mo
     from google import genai
@@ -15,7 +18,95 @@ def _():
 
     # Initialize Google GenAI client (uses GEMINI_API_KEY env variable)
     client = genai.Client()
-    return Image, client, io, mo, types
+    return Image, Path, client, io, json, mo, types, urlsplit
+
+
+@app.cell
+def _(Path, io, json, urlsplit):
+    def save_podcast_note(title, source_url, summary, generated_image, notes_root=None):
+        """Save a reviewed podcast summary and infographic without overwriting files."""
+        created_paths = []
+
+        try:
+            title = title.strip()
+            if not title:
+                raise ValueError("Enter an episode title.")
+            if (
+                title in {".", ".."}
+                or "/" in title
+                or "\\" in title
+                or any(ord(char) < 32 or ord(char) == 127 for char in title)
+                or any(char in title for char in "[]|#")
+            ):
+                raise ValueError(
+                    "The title contains characters that cannot be used safely in a page or image link."
+                )
+
+            source_url = source_url.strip()
+            parsed_url = urlsplit(source_url)
+            if (
+                parsed_url.scheme not in {"http", "https"}
+                or not parsed_url.hostname
+                or any(ord(char) < 32 or ord(char) == 127 for char in source_url)
+            ):
+                raise ValueError("Enter a valid HTTP or HTTPS source URL.")
+
+            if not summary or not summary.strip():
+                raise ValueError("There is no reviewed summary to save.")
+            if generated_image is None or not hasattr(generated_image, "save"):
+                raise ValueError("There is no generated infographic to save.")
+
+            if notes_root is None:
+                notes_root = Path(__file__).resolve().parent.parent / "notes"
+            notes_root = Path(notes_root).resolve()
+            resources_dir = notes_root / "Resources"
+            infographic_dir = resources_dir / "infographics"
+            if not notes_root.is_dir():
+                raise ValueError(f"Notes directory not found: {notes_root}")
+            if not resources_dir.is_dir() or resources_dir.resolve().parent != notes_root:
+                raise ValueError(f"Expected Resources directory under {notes_root}")
+            if (
+                not infographic_dir.is_dir()
+                or infographic_dir.resolve().parent != resources_dir.resolve()
+            ):
+                raise ValueError(f"Expected infographics directory under {resources_dir}")
+
+            image_path = infographic_dir / f"{title}.png"
+            page_path = resources_dir / f"{title}.md"
+            image_buffer = io.BytesIO()
+            generated_image.save(image_buffer, format="PNG")
+            image_bytes = image_buffer.getvalue()
+            if not image_bytes.startswith(b"\x89PNG\r\n\x1a\n"):
+                raise ValueError("The generated infographic could not be encoded as PNG.")
+
+            page_text = (
+                "---\n"
+                f"source: {json.dumps(source_url, ensure_ascii=False)}\n"
+                "tags: podcast\n"
+                "---\n\n"
+                f"![[Resources/infographics/{title}.png]]\n\n"
+                f"{summary.strip()}\n"
+            )
+
+            outputs = (
+                (image_path, image_bytes),
+                (page_path, page_text.encode("utf-8")),
+            )
+            for path, content in outputs:
+                with path.open("xb") as output_file:
+                    created_paths.append(path)
+                    output_file.write(content)
+
+            return f"Saved page: {page_path}\nSaved infographic: {image_path}"
+        except Exception as error:  # noqa: BLE001 - return failures to the UI after rollback
+            for path in reversed(created_paths):
+                try:
+                    path.unlink(missing_ok=True)
+                except OSError:
+                    pass
+            return f"Save failed: {error}"
+
+    return (save_podcast_note,)
 
 
 @app.cell
@@ -100,28 +191,7 @@ def _():
     <!--
     First paragraph: How does this scientific data support, clarify, or re-frame my Stoic principles? Second paragraph: How does this scientific data support, clarify, or re-frame my personalist philosophical principles?
 
-    Be objective. Reference specific principles. Here is a non-exhaustive list:
-    - Arete
-    - Cosmopolitanism
-    - Dichotomy of Control
-    - Discipline of Action
-    - Discipline of Assent
-    - Discipline of Desire
-    - Eudaimonia
-    - Incommunicability and Unrepeatability
-    - Indifferents
-    - Inviolable Human Dignity
-    - Living in Accordance with Nature
-    - Person vs Individual
-    - Prohairesis
-    - Relationality
-    - Self-Determination
-    - Subjectivity
-    - Sympatheia
-    - The Personalistic Norm
-    - The Sincere Gift of Self
-
-    You are free to reference other principles not in this list if the data supports it.
+    Be objective.
     -->
     """
 
@@ -152,11 +222,11 @@ def node2(client, mo, output_template, summary_input, transcript_input, types):
                 model="gemini-4-neon",
                 contents=f"""
                 OBJECTIVE: Analyze and summarize `input` strictly following the structure of template.
-    
+
                 TASKS:
                 - Analyze `input` thoroughly.
                 - Format the final output precisely according to the template provided below. Ensure every section of the template is addressed using details from the content.
-    
+
                 CONSTRAINTS:
                 - Use em-dashes sparingly (one every 300 words max).
 
@@ -194,7 +264,7 @@ def node3(client, mo, styleguide, summary_text_edited):
 
     with mo.status.spinner(title="Step 2: Synthesizing visual prompt..."):
         _prompt_response = client.models.generate_content(
-            model="gemini-flash-latest",
+            model="gemini-3.8-flash",
             contents=f"""
             OBJECTIVE: Analyze `content` to create a detailed visual description for a playful, human-styled infographic.
 
@@ -270,6 +340,46 @@ def _(generated_image, mo, summary_text_edited):
             mo.md(summary_text_edited.value),
         ]
     )
+
+
+@app.cell
+def _(generated_image, mo, save_podcast_note, summary_text_edited):
+    episode_title = mo.ui.text(
+        label="Episode title",
+        placeholder="Enter the title used for the page and infographic filename",
+        full_width=True,
+    )
+    source_url = mo.ui.text(
+        kind="url",
+        label="Source URL",
+        placeholder="https://...",
+        full_width=True,
+    )
+    save_button = mo.ui.button(
+        label="Save page and infographic",
+        kind="success",
+        on_click=lambda _: save_podcast_note(
+            episode_title.value,
+            source_url.value,
+            summary_text_edited.value,
+            generated_image,
+        ),
+    )
+    mo.vstack(
+        [
+            mo.md("## Save to notes"),
+            episode_title,
+            source_url,
+            save_button,
+        ]
+    )
+    return (save_button,)
+
+
+@app.cell
+def _(mo, save_button):
+    status = f"Save status:\n{save_button.value}" if save_button.value else ""
+    mo.plain_text(status)
 
 
 if __name__ == "__main__":
