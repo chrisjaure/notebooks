@@ -238,6 +238,12 @@ def node2(client, mo, output_template, summary_input, transcript_input, types):
                     thinking_config=types.ThinkingConfig(
                         thinking_level=types.ThinkingLevel.HIGH
                     ),
+                    # Opt out of implicit caching (1.25x cache-write rate from
+                    # Jan 12, 2027). The SDK hoists this to the top-level
+                    # cacheControl field of the generateContent request.
+                    cache_control=types.RequestCacheControl(
+                        mode=types.RequestCacheControlMode.OFF
+                    ),
                 ),
             )
             summary_text = _summary_response.text
@@ -258,7 +264,7 @@ def _(mo, summary_text):
 
 
 @app.cell
-def node3(client, mo, styleguide, summary_text_edited):
+def node3(client, mo, styleguide, summary_text_edited, types):
     # Node 3: Synthesize Content
     mo.stop(not summary_text_edited.value)
 
@@ -278,6 +284,11 @@ def node3(client, mo, styleguide, summary_text_edited):
             <content>{summary_text_edited.value}</content>
             <styleguide>{styleguide}</styleguide>
             """,
+            config=types.GenerateContentConfig(
+                cache_control=types.RequestCacheControl(
+                    mode=types.RequestCacheControlMode.OFF
+                ),
+            ),
         )
         visual_prompt = _prompt_response.text
     return (visual_prompt,)
@@ -319,6 +330,9 @@ def node4(Image, client, io, mo, types, visual_prompt_edited):
                 response_modalities=[types.Modality.IMAGE],
                 image_config=types.ImageConfig(
                     aspect_ratio="1:1",
+                ),
+                cache_control=types.RequestCacheControl(
+                    mode=types.RequestCacheControlMode.OFF
                 ),
             ),
         )
